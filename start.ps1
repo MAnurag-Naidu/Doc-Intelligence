@@ -1,52 +1,33 @@
-﻿# start.ps1 — launch all three servers for the merged OCR app.
+﻿# start.ps1 — launch the unified OCR app (PaddleOCR + Gemini) on port 8000.
 #
-#   medocr   (images/screenshots -> PaddleOCR + Gemini) on port 8001
-#   PaddleOS (PDFs -> PaddleOCR + Ollama)               on port 8002
-#   gateway  (routes uploads, serves the upload page)   on port 8000
-#
-# Each backend runs in its OWN virtualenv from its OWN working directory, so
-# their conflicting dependencies never meet. The gateway only forwards bytes.
+# One FastAPI service handles BOTH images and PDFs:
+#   images / screenshots / PDFs -> PaddleOCR + Gemini
 #
 # Prereqs:
-#   - medocr\.env has GEMINI_API_KEY (and optional GEMINI_MODEL).
-#   - Ollama is running with the model in PaddleOS (default qwen2.5:3b).
-#   - gateway venv exists (see "Gateway venv" below); if missing this script
-#     creates it and installs gateway\requirements.txt.
+#   - .env has GEMINI_API_KEY (and optional GEMINI_MODEL / GEMINI_FALLBACK_MODEL).
+#   - venv exists (see below); if missing this script creates it and installs
+#     requirements.txt.
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File .\start.ps1
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
+$py = Join-Path $root ".venv\Scripts\python.exe"
 
-$medocrPy   = Join-Path $root "medocr\venv\Scripts\python.exe"
-$paddlePy   = Join-Path $root "PaddleOS\.venv\Scripts\python.exe"
-$gatewayDir = Join-Path $root "gateway"
-$gatewayPy  = Join-Path $gatewayDir ".venv\Scripts\python.exe"
-
-# --- Gateway venv (create once) ---------------------------------------------
-if (-not (Test-Path $gatewayPy)) {
-    Write-Host "Creating gateway virtualenv..." -ForegroundColor Cyan
-    python -m venv (Join-Path $gatewayDir ".venv")
-    & $gatewayPy -m pip install --upgrade pip
-    & $gatewayPy -m pip install -r (Join-Path $gatewayDir "requirements.txt")
+# --- venv (create once) -----------------------------------------------------
+if (-not (Test-Path $py)) {
+    Write-Host "Creating virtualenv..." -ForegroundColor Cyan
+    python -m venv (Join-Path $root ".venv")
+    & $py -m pip install --upgrade pip
+    & $py -m pip install -r (Join-Path $root "requirements.txt")
 }
 
-# --- sanity checks ----------------------------------------------------------
-foreach ($p in @($medocrPy, $paddlePy, $gatewayPy)) {
-    if (-not (Test-Path $p)) { throw "Python not found: $p" }
-}
+# --- start the server -------------------------------------------------------
+Write-Host "Starting app on port 8000 ..." -ForegroundColor Green
+$cmd = "Set-Location '$root'; & '$py' -m uvicorn app:app --host 127.0.0.1 --port 8000"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd | Out-Null
 
-function Start-Server($title, $py, $workdir, $port) {
-    Write-Host "Starting $title on port $port ..." -ForegroundColor Green
-    $cmd = "Set-Location '$workdir'; & '$py' -m uvicorn app:app --host 127.0.0.1 --port $port"
-    Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd | Out-Null
-}
-
-Start-Server "medocr"   $medocrPy (Join-Path $root "medocr")   8001
-Start-Server "PaddleOS" $paddlePy (Join-Path $root "PaddleOS") 8002
-Start-Server "gateway"  $gatewayPy $gatewayDir                 8000
-
-# --- wait for both backends to answer (models load at startup) --------------
+# --- wait for the server to answer (models load at startup) -----------------
 function Wait-Up($name, $url, $timeoutSec = 120) {
     Write-Host "Waiting for $name ($url) ..." -ForegroundColor Cyan
     $deadline = (Get-Date).AddSeconds($timeoutSec)
@@ -61,11 +42,8 @@ function Wait-Up($name, $url, $timeoutSec = 120) {
     return $false
 }
 
-Wait-Up "medocr"   "http://127.0.0.1:8001/" | Out-Null
-Wait-Up "PaddleOS" "http://127.0.0.1:8002/" | Out-Null
-Wait-Up "gateway"  "http://127.0.0.1:8000/" | Out-Null
+Wait-Up "app" "http://127.0.0.1:8000/" | Out-Null
 
 Write-Host ""
-Write-Host "All set. Open the merged app:  http://127.0.0.1:8000" -ForegroundColor Green
-Write-Host "  (medocr stays on :8001, PaddleOS on :8002 if you want them directly.)"
+Write-Host "All set. Open the app:  http://127.0.0.1:8000" -ForegroundColor Green
 Start-Process "http://127.0.0.1:8000"

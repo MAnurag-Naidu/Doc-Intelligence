@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+python-multipart
+paddleocr
+paddlepaddle
+google-genai
+python-dotenv
+pymupdf
+opencv-python
+numpy
+pydantic

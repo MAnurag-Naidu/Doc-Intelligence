@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OCR Gateway — images → medocr, PDFs → PaddleOS</title>
+<title>Lab Report Extractor — PaddleOCR + Gemini</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #1f2937; }
@@ -45,8 +45,8 @@
 </head>
 <body>
 <header>
-  <h1>OCR Gateway</h1>
-  <p>Images &amp; screenshots → medocr (Gemini) &nbsp;·&nbsp; PDFs → PaddleOS (local Ollama)</p>
+  <h1>Lab Report Extractor</h1>
+  <p>Images, screenshots &amp; PDFs → PaddleOCR + Google Gemini</p>
 </header>
 
 <main>
@@ -58,7 +58,7 @@
     <button id="go" disabled>Analyze</button>
     <span id="status"></span>
     <div class="route" id="route"></div>
-    <div class="warn">⚠ Use dummy or blurred reports only — image text is sent to Google Gemini; PDF text is read by local Ollama.</div>
+    <div class="warn">⚠ Use dummy or blurred reports only — all extracted text (images and PDFs) is sent to Google Gemini.</div>
   </div>
 
   <div id="error" class="card error hidden"></div>
@@ -94,7 +94,6 @@ const routeEl = document.getElementById("route");
 let selected = null, lastResult = null;
 
 const isPdf = f => /\.pdf$/i.test(f.name);
-const engineFor = f => isPdf(f) ? "PaddleOS (PDF)" : "medocr (image)";
 
 // --- choose file (click or drag & drop) ---
 drop.onclick = () => fileInput.click();
@@ -107,7 +106,7 @@ function pick(file) {
   if (!file) return;
   selected = file;
   drop.innerHTML = `✅ ${esc(file.name)}<br><small>Click to change</small>`;
-  routeEl.innerHTML = `Will be routed to <b>${esc(engineFor(file))}</b>`;
+  routeEl.innerHTML = `Will be processed by <b>PaddleOCR + Gemini</b>`;
 
   const img = document.getElementById("preview"), note = document.getElementById("pdfnote");
   if (isPdf(file)) {
@@ -122,7 +121,7 @@ function pick(file) {
   go.disabled = false;
 }
 
-// --- send to gateway ---
+// --- send to the server ---
 go.onclick = async () => {
   const form = new FormData();
   form.append("file", selected);
@@ -130,9 +129,8 @@ go.onclick = async () => {
   go.disabled = true;
   hide("results"); hide("error");
   const start = Date.now();
-  const engine = engineFor(selected);
   const timer = setInterval(() =>
-    statusEl.textContent = `  ⏳ ${engine} analyzing... ${Math.round((Date.now() - start) / 1000)}s`, 500);
+    statusEl.textContent = `  ⏳ analyzing... ${Math.round((Date.now() - start) / 1000)}s`, 500);
 
   try {
     const res = await fetch("/analyze", { method: "POST", body: form });
@@ -157,6 +155,7 @@ function render(d) {
 
   document.getElementById("badges").innerHTML = `
     <span class="engine">Engine: ${esc(d.engine)}</span>
+    ${d.ocr_confidence != null ? `<span title="Average PaddleOCR confidence across the report's text (PDF text-layer pages count as 100%)">Accuracy: ${d.ocr_confidence}%</span>` : ""}
     ${t.ocr_seconds != null ? `<span>OCR: ${t.ocr_seconds}s</span>` : ""}
     ${t.llm_seconds != null ? `<span>LLM: ${t.llm_seconds}s</span>` : ""}
     ${d.processing_seconds != null ? `<span>Total: ${d.processing_seconds}s</span>` : ""}`;

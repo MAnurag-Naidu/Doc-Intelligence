@@ -10,8 +10,8 @@ from paddleocr import PaddleOCR
 from src.preprocess import preprocess, prepare
 
 MIN_SCORE = 0.5
-UNWARP = os.getenv("OCR_UNWARP", "1") == "1"   # straightening for phone photos
-IMAGE_EXT = {".jpg", ".jpeg", ".png"}
+UNWARP = os.getenv("OCR_UNWARP", "0") == "1"   # straightening for tilted phone photos; slow on CPU
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 MIN_WORDS_FOR_TEXT_PDF = 20                    # fewer words than this = scanned page
 PDF_RENDER_DPI = 150                           # for scanned PDF pages
 
@@ -26,7 +26,10 @@ def get_ocr():
             use_doc_orientation_classify=False,
             use_doc_unwarping=UNWARP,
             use_textline_orientation=False,
-            enable_mkldnn=False,
+            # Smaller, faster models made for CPUs / laptops
+            text_detection_model_name="PP-OCRv5_mobile_det",
+            text_recognition_model_name="PP-OCRv5_mobile_rec",
+            enable_mkldnn=False,    # oneDNN crashes on these models with paddlepaddle 3.3.x
         )
     return _ocr
 
