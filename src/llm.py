@@ -57,7 +57,7 @@ def extract(pages):
             retry_options=types.HttpRetryOptions(attempts=1),  # no retry: the fallback model is faster than a retry
         ),
     )
-    models = [os.environ.get("GEMINI_MODEL"), os.environ.get("GEMINI_FALLBACK_MODEL")]
+    models = [MODEL, os.environ.get("GEMINI_FALLBACK_MODEL")]
 
     last_error = None
     for model in [m for m in models if m]:

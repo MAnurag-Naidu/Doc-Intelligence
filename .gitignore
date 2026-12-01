@@ -26,3 +26,9 @@ gw.err
 # OS / editor noise
 Thumbs.db
 .DS_Store
+
+# Root-level runtime folder used by app.py
+uploads/
+
+# Temporary API key file (Step 1) - never commit
+ocr-key.txt

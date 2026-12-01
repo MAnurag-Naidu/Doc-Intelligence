@@ -1,0 +1,13 @@
+.gcloudignore
+.git/
+.gitignore
+.venv/
+venv/
+.env
+__pycache__/
+*.pyc
+uploads/
+PaddleOS/
+medocr/
+gateway/
+start.ps1
