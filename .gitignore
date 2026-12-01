@@ -32,3 +32,6 @@ uploads/
 
 # Temporary API key file (Step 1) - never commit
 ocr-key.txt
+
+# Dummy test reports - never commit
+sample.*

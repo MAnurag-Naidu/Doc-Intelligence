@@ -3,17 +3,19 @@ app.py — unified FastAPI web server (PaddleOCR + Gemini for images AND PDFs).
 
   GET  /         -> the upload page
   POST /analyze  -> upload a report (image or PDF), get normalized JSON back
+                    Requires header:  X-API-Key: <OCR_API_KEY>
 
 One PaddleOCR instance and one Gemini extractor handle every file type, so
 there is no routing gateway and no second backend anymore.
 """
 import os
+import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from src.ocr import get_ocr, run_ocr
@@ -26,11 +28,25 @@ UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 
+def require_api_key(x_api_key: str | None = Header(default=None)):
+    """Only callers that send the correct X-API-Key header may use /analyze."""
+    expected = os.getenv("OCR_API_KEY", "")
+    if not expected:
+        if os.getenv("ALLOW_NO_API_KEY") == "1":   # local testing only
+            return
+        raise HTTPException(503, "Server API key is not configured")
+    if not x_api_key or not secrets.compare_digest(x_api_key, expected):
+        raise HTTPException(401, "Invalid or missing API key")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("Loading OCR models (once)...")
     get_ocr()                       # warm up, so the first upload isn't slow
-    print("Ready ✅  Open http://localhost:8000")
+    if not os.getenv("OCR_API_KEY"):
+        print("WARNING: OCR_API_KEY is not set - /analyze will refuse requests "
+              "(set ALLOW_NO_API_KEY=1 for local testing)")
+    print("Ready ✅")
     yield
 
 
@@ -84,7 +100,7 @@ def _normalize(report, pages, filename, timing, processing_seconds):
     }
 
 
-@app.post("/analyze")
+@app.post("/analyze", dependencies=[Depends(require_api_key)])
 def analyze_report(file: UploadFile = File(...)):
     # 1) Validate file type
     ext = Path(file.filename).suffix.lower()
