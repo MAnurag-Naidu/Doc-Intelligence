@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse
 from src.ocr import get_ocr, run_ocr
 from src.llm import extract, MODEL
 from src.postprocess import postprocess
+from src.di_fields import build_di_fields
 
 ALLOWED = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
 MAX_MB = 10
@@ -58,7 +59,7 @@ def home():
     return FileResponse("static/index.html")
 
 
-def _normalize(report, pages, filename, timing, processing_seconds):
+def _normalize(report, pages, filename, timing, processing_seconds, di_fields, unmapped):
     """Flatten the LabReport + OCR pages into the shape the upload page expects."""
     data = report.model_dump()
     raw_text = "\n\n".join("\n".join(p.get("rows") or []) for p in pages)
@@ -76,6 +77,8 @@ def _normalize(report, pages, filename, timing, processing_seconds):
         },
         "report": {
             "report_type": data.get("report_title"),
+            "lab_name": data.get("lab_name"),
+            "sample_collection_date": data.get("sample_collection_date"),
             "report_date": data.get("report_date"),
             "sample_type": data.get("sample_type"),
             "method": data.get("method"),
@@ -84,6 +87,7 @@ def _normalize(report, pages, filename, timing, processing_seconds):
         "tests": [
             {
                 "name": t.get("test_name"),
+                "field_id": t.get("field_id"),
                 "value": t.get("value"),
                 "unit": t.get("unit"),
                 "reference_range": t.get("reference_range"),
@@ -93,9 +97,11 @@ def _normalize(report, pages, filename, timing, processing_seconds):
         ],
         "notes": None,
         "other_findings": [
-            {"name": f.get("name"), "result": f.get("result")}
+            {"name": f.get("name"), "field_id": f.get("field_id"), "result": f.get("result")}
             for f in (data.get("other_findings") or [])
         ],
+        "di_fields": di_fields,     # ready to save: {"cbc": {"hemoglobin": 13.5, ...}, ...}
+        "unmapped": unmapped,       # results NOT saved, each with a reason
         "raw_text": raw_text,
     }
 
@@ -122,6 +128,7 @@ def analyze_report(file: UploadFile = File(...)):
             raise HTTPException(422, "No text found – check image quality")
         t1 = time.time()
         report = postprocess(extract(pages))
+        di_fields, unmapped = build_di_fields(report)
         t2 = time.time()
     except HTTPException:
         raise
@@ -131,4 +138,4 @@ def analyze_report(file: UploadFile = File(...)):
         os.remove(temp_path)        # never keep patient files on disk
 
     timing = {"ocr_seconds": round(t1 - t0, 1), "llm_seconds": round(t2 - t1, 1)}
-    return _normalize(report, pages, file.filename, timing, round(t2 - t0, 1))
+    return _normalize(report, pages, file.filename, timing, round(t2 - t0, 1), di_fields, unmapped)

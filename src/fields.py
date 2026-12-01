@@ -1,0 +1,230 @@
+"""
+fields.py - the canonical DI field list (must match the di_ tables in mygastro-web).
+
+Each entry: field_id -> (canonical name, group/table, kind)
+  group: the di_<group> table the value is saved in
+  kind : "num" = stored as a number, "text" = stored as text
+"""
+
+FIELDS = {
+    # --- CBC ---
+    "hemoglobin": ("Hemoglobin", "cbc", "num"),
+    "wbc": ("WBC (Total Leukocyte Count)", "cbc", "num"),
+    "neutrophils_pct": ("Neutrophils %", "cbc", "num"),
+    "neutrophils_abs": ("Absolute Neutrophil Count", "cbc", "num"),
+    "lymphocytes_pct": ("Lymphocytes %", "cbc", "num"),
+    "lymphocytes_abs": ("Absolute Lymphocyte Count", "cbc", "num"),
+    "platelets": ("Platelet Count", "cbc", "num"),
+    "mcv": ("MCV", "cbc", "num"),
+    "hematocrit": ("Hematocrit (PCV)", "cbc", "num"),
+    "rbc_count": ("RBC Count", "cbc", "num"),
+    "mch": ("MCH", "cbc", "num"),
+    "mchc": ("MCHC", "cbc", "num"),
+    "rdw": ("RDW", "cbc", "num"),
+    "eosinophils_pct": ("Eosinophils %", "cbc", "num"),
+    "eosinophils_abs": ("Absolute Eosinophil Count", "cbc", "num"),
+    "monocytes_pct": ("Monocytes %", "cbc", "num"),
+    "monocytes_abs": ("Absolute Monocyte Count", "cbc", "num"),
+    "basophils_pct": ("Basophils %", "cbc", "num"),
+    "basophils_abs": ("Absolute Basophil Count", "cbc", "num"),
+    "reticulocyte_count": ("Reticulocyte Count", "cbc", "num"),
+    # --- Coagulation ---
+    "pt": ("Prothrombin Time", "coagulation", "num"),
+    "inr": ("INR", "coagulation", "num"),
+    "aptt": ("aPTT", "coagulation", "num"),
+    "fibrinogen": ("Fibrinogen", "coagulation", "num"),
+    "bleeding_time": ("Bleeding Time (BT)", "coagulation", "text"),
+    "clotting_time": ("Clotting Time (CT)", "coagulation", "text"),
+    # --- Blood Bank ---
+    "blood_group": ("Blood Group & Rh", "blood_bank", "text"),
+    # --- Inflammatory ---
+    "esr": ("ESR", "inflammatory", "num"),
+    "crp": ("CRP", "inflammatory", "num"),
+    "hs_crp": ("hs-CRP", "inflammatory", "num"),
+    "fecal_calprotectin": ("Fecal Calprotectin", "inflammatory", "num"),
+    # --- Iron ---
+    "serum_iron": ("Serum Iron", "iron", "num"),
+    "ferritin": ("Ferritin", "iron", "num"),
+    "tibc": ("TIBC", "iron", "num"),
+    "uibc": ("UIBC", "iron", "num"),
+    "tsat": ("Transferrin Saturation", "iron", "num"),
+    # --- Vitamins & Minerals ---
+    "vitamin_b12": ("Vitamin B12", "vitamins_minerals", "num"),
+    "folate_serum": ("Serum Folate", "vitamins_minerals", "num"),
+    "folate_rbc": ("RBC Folate", "vitamins_minerals", "num"),
+    "vitamin_d_25oh": ("25-OH Vitamin D", "vitamins_minerals", "num"),
+    "zinc": ("Zinc", "vitamins_minerals", "num"),
+    "magnesium": ("Magnesium", "vitamins_minerals", "num"),
+    "calcium_total": ("Total Calcium", "vitamins_minerals", "num"),
+    "calcium_ionized": ("Ionized Calcium", "vitamins_minerals", "num"),
+    # --- LFT ---
+    "bilirubin_total": ("Total Bilirubin", "lft", "num"),
+    "bilirubin_direct": ("Direct Bilirubin", "lft", "num"),
+    "bilirubin_indirect": ("Indirect Bilirubin", "lft", "num"),
+    "ast": ("AST (SGOT)", "lft", "num"),
+    "alt": ("ALT (SGPT)", "lft", "num"),
+    "alp": ("ALP", "lft", "num"),
+    "ggt": ("GGT", "lft", "num"),
+    "albumin": ("Serum Albumin", "lft", "num"),
+    "total_protein": ("Total Protein", "lft", "num"),
+    "globulin": ("Globulin", "lft", "num"),
+    "ag_ratio": ("A/G Ratio", "lft", "num"),
+    # --- Liver – Derived Scores ---
+    "apri": ("APRI", "liver_scores", "num"),
+    "fib4": ("FIB-4", "liver_scores", "num"),
+    # --- Hepatitis Serology ---
+    "hav_igm": ("HAV IgM", "hepatitis_serology", "text"),
+    "hav_igg": ("HAV IgG (total anti-HAV)", "hepatitis_serology", "text"),
+    "hev_igm": ("HEV IgM", "hepatitis_serology", "text"),
+    "hbsag": ("HBsAg", "hepatitis_serology", "text"),
+    "anti_hbc_total": ("Anti-HBc (total)", "hepatitis_serology", "text"),
+    "anti_hbc_igm": ("Anti-HBc IgM", "hepatitis_serology", "text"),
+    "anti_hbs": ("Anti-HBs", "hepatitis_serology", "num"),
+    "hbeag": ("HBeAg", "hepatitis_serology", "text"),
+    "anti_hbe": ("Anti-HBe", "hepatitis_serology", "text"),
+    "hbv_dna": ("HBV DNA (viral load)", "hepatitis_serology", "text"),
+    "anti_hcv": ("Anti-HCV", "hepatitis_serology", "text"),
+    "hcv_rna": ("HCV RNA (viral load)", "hepatitis_serology", "text"),
+    # --- Liver – Autoimmune & Metabolic ---
+    "ana": ("ANA", "liver_autoimmune", "text"),
+    "asma": ("Anti-Smooth Muscle Ab (ASMA)", "liver_autoimmune", "text"),
+    "anti_lkm1": ("Anti-LKM1", "liver_autoimmune", "text"),
+    "ama": ("Anti-Mitochondrial Ab (AMA / AMA-M2)", "liver_autoimmune", "text"),
+    "serum_igg": ("Serum IgG", "liver_autoimmune", "num"),
+    "ceruloplasmin": ("Ceruloplasmin", "liver_autoimmune", "num"),
+    "urine_copper_24h": ("24-hr Urine Copper", "liver_autoimmune", "num"),
+    "alpha1_antitrypsin": ("Alpha-1 Antitrypsin", "liver_autoimmune", "num"),
+    "ammonia": ("Ammonia", "liver_autoimmune", "num"),
+    # --- RFT ---
+    "creatinine": ("Serum Creatinine", "rft", "num"),
+    "blood_urea": ("Blood Urea", "rft", "num"),
+    "bun": ("BUN", "rft", "num"),
+    "egfr": ("eGFR", "rft", "num"),
+    "uric_acid": ("Uric Acid", "rft", "num"),
+    "phosphorus": ("Phosphorus", "rft", "num"),
+    # --- Electrolytes ---
+    "sodium": ("Sodium", "electrolytes", "num"),
+    "potassium": ("Potassium", "electrolytes", "num"),
+    "chloride": ("Chloride", "electrolytes", "num"),
+    "bicarbonate": ("Bicarbonate", "electrolytes", "num"),
+    # --- Blood Glucose ---
+    "glucose": ("Glucose", "blood_glucose", "num"),
+    "hba1c": ("HbA1c", "blood_glucose", "num"),
+    "ogtt": ("Oral Glucose Tolerance Test (OGTT)", "blood_glucose", "text"),
+    # --- Lipid Profile ---
+    "total_cholesterol": ("Total Cholesterol", "lipid_profile", "num"),
+    "hdl": ("HDL Cholesterol", "lipid_profile", "num"),
+    "ldl": ("LDL Cholesterol", "lipid_profile", "num"),
+    "triglycerides": ("Triglycerides", "lipid_profile", "num"),
+    "vldl": ("VLDL Cholesterol", "lipid_profile", "num"),
+    "non_hdl_cholesterol": ("Non-HDL Cholesterol", "lipid_profile", "num"),
+    "tc_hdl_ratio": ("TC/HDL Ratio", "lipid_profile", "num"),
+    "ldl_hdl_ratio": ("LDL/HDL Ratio", "lipid_profile", "num"),
+    # --- Thyroid ---
+    "tsh": ("TSH", "thyroid", "num"),
+    "free_t4": ("Free T4", "thyroid", "num"),
+    "free_t3": ("Free T3", "thyroid", "num"),
+    "total_t4": ("Total T4", "thyroid", "num"),
+    "total_t3": ("Total T3", "thyroid", "num"),
+    # --- Pancreas ---
+    "amylase": ("Amylase", "pancreas", "num"),
+    "lipase": ("Lipase", "pancreas", "num"),
+    "fecal_elastase": ("Fecal Elastase", "pancreas", "num"),
+    "igg4": ("IgG4", "pancreas", "num"),
+    # --- Celiac ---
+    "ttg_iga": ("tTG-IgA", "celiac", "num"),
+    "total_iga": ("Total IgA", "celiac", "num"),
+    "ema_iga": ("EMA-IgA", "celiac", "text"),
+    "dgp_igg": ("DGP-IgG", "celiac", "num"),
+    "hla_dq2_dq8": ("HLA-DQ2 / DQ8", "celiac", "text"),
+    # --- Serological ---
+    "asca_iga": ("ASCA IgA", "ibd_serology", "text"),
+    "asca_igg": ("ASCA IgG", "ibd_serology", "text"),
+    "panca": ("pANCA", "ibd_serology", "text"),
+    # --- Pre-therapy Screening ---
+    "igra": ("IGRA (QuantiFERON-TB)", "pretherapy_screening", "text"),
+    "vzv_igg": ("VZV IgG", "pretherapy_screening", "text"),
+    "ebv_serology": ("EBV Serology", "pretherapy_screening", "text"),
+    "cmv_igg": ("CMV IgG", "pretherapy_screening", "text"),
+    "hiv_ag_ab": ("HIV-1/2 Ag/Ab", "pretherapy_screening", "text"),
+    # --- Pharmacogenomics ---
+    "tpmt_activity": ("TPMT Enzyme Activity", "pharmacogenomics", "num"),
+    "tpmt_genotype": ("TPMT Genotype", "pharmacogenomics", "text"),
+    "nudt15_genotype": ("NUDT15 Genotype", "pharmacogenomics", "text"),
+    # --- Drug Levels ---
+    "tgn_6": ("6-TGN", "drug_levels", "num"),
+    "mmp_6": ("6-MMP", "drug_levels", "num"),
+    "drug_trough": ("Biologic Trough Level", "drug_levels", "num"),
+    "anti_drug_antibodies": ("Anti-Drug Antibodies", "drug_levels", "text"),
+    # --- Stomach ---
+    "gastrin": ("Serum Gastrin", "stomach", "num"),
+    "pepsinogen_1": ("Pepsinogen I", "stomach", "num"),
+    "pepsinogen_2": ("Pepsinogen II", "stomach", "num"),
+    "pg_ratio": ("Pepsinogen I/II Ratio", "stomach", "num"),
+    "anti_parietal_cell_ab": ("Anti-Parietal Cell Ab", "stomach", "text"),
+    "anti_intrinsic_factor_ab": ("Anti-Intrinsic Factor Ab", "stomach", "text"),
+    # --- Tumour Markers ---
+    "cea": ("CEA", "tumour_markers", "num"),
+    "ca19_9": ("CA 19-9", "tumour_markers", "num"),
+    "afp": ("AFP", "tumour_markers", "num"),
+    "chromogranin_a": ("Chromogranin A", "tumour_markers", "num"),
+    "urine_5hiaa": ("24-hr Urine 5-HIAA", "tumour_markers", "num"),
+    # --- Stool ---
+    "stool_routine": ("Stool Routine Examination", "stool", "text"),
+    "stool_culture": ("Stool Culture & Sensitivity", "stool", "text"),
+    "cdiff_toxin": ("C. difficile Toxin", "stool", "text"),
+    "fobt": ("FOBT", "stool", "text"),
+    # --- GI Infections ---
+    "cdiff_gdh": ("C. difficile GDH Antigen", "gi_infections", "text"),
+    "cdiff_pcr": ("C. difficile Toxin Gene PCR", "gi_infections", "text"),
+    "stool_ova_parasites": ("Stool Ova & Parasites", "gi_infections", "text"),
+    "giardia_ag": ("Giardia Antigen", "gi_infections", "text"),
+    "cryptosporidium_ag": ("Cryptosporidium Antigen", "gi_infections", "text"),
+    "e_histolytica_ag": ("E. histolytica Antigen", "gi_infections", "text"),
+    "amoebic_serology": ("Amoebic Serology (E. histolytica IgG)", "gi_infections", "text"),
+    "hpylori_stool_ag": ("H. pylori Stool Antigen", "gi_infections", "text"),
+    "hpylori_ubt": ("H. pylori Urea Breath Test", "gi_infections", "text"),
+    "hpylori_igg": ("H. pylori IgG", "gi_infections", "text"),
+    "stool_gi_pcr_panel": ("Stool Multiplex GI PCR Panel", "gi_infections", "text"),
+    "cmv_pcr": ("CMV PCR", "gi_infections", "text"),
+    "widal": ("Widal Test", "gi_infections", "text"),
+    "typhidot": ("Typhidot", "gi_infections", "text"),
+    # --- Urinalysis ---
+    "urinalysis": ("Urine Routine Examination", "urinalysis", "text"),
+    "urine_colour": ("Urine Colour", "urinalysis", "text"),
+    "urine_appearance": ("Urine Appearance", "urinalysis", "text"),
+    "urine_specific_gravity": ("Urine Specific Gravity", "urinalysis", "num"),
+    "urine_ph": ("Urine pH", "urinalysis", "num"),
+    "urine_protein": ("Urine Protein", "urinalysis", "text"),
+    "urine_glucose": ("Urine Glucose", "urinalysis", "text"),
+    "urine_ketones": ("Urine Ketones", "urinalysis", "text"),
+    "urine_bilirubin": ("Urine Bilirubin", "urinalysis", "text"),
+    "urine_urobilinogen": ("Urine Urobilinogen", "urinalysis", "text"),
+    "urine_blood": ("Urine Blood (dipstick)", "urinalysis", "text"),
+    "urine_nitrite": ("Urine Nitrite", "urinalysis", "text"),
+    "urine_leukocyte_esterase": ("Urine Leukocyte Esterase", "urinalysis", "text"),
+    "urine_pus_cells": ("Urine Pus Cells", "urinalysis", "text"),
+    "urine_rbc": ("Urine RBCs", "urinalysis", "text"),
+    "urine_epithelial_cells": ("Urine Epithelial Cells", "urinalysis", "text"),
+    "urine_casts": ("Urine Casts", "urinalysis", "text"),
+    "urine_crystals": ("Urine Crystals", "urinalysis", "text"),
+    # --- Ascitic Fluid ---
+    "ascitic_albumin": ("Ascitic Albumin", "ascitic_fluid", "num"),
+    "ascitic_total_protein": ("Ascitic Total Protein", "ascitic_fluid", "num"),
+    "saag": ("SAAG", "ascitic_fluid", "num"),
+    "ascitic_cell_count": ("Ascitic Total Cell Count", "ascitic_fluid", "num"),
+    "ascitic_neutrophils": ("Ascitic Neutrophil (PMN) Count", "ascitic_fluid", "num"),
+    "ascitic_ada": ("Ascitic ADA", "ascitic_fluid", "num"),
+    "ascitic_culture": ("Ascitic Fluid Culture", "ascitic_fluid", "text"),
+    "ascitic_cytology": ("Ascitic Fluid Cytology", "ascitic_fluid", "text"),
+    # --- Breath Tests ---
+    "lactose_breath_test": ("Lactose Hydrogen Breath Test", "breath_tests", "text"),
+    "sibo_breath_test": ("SIBO Breath Test (glucose/lactulose)", "breath_tests", "text"),
+}
+
+FIELD_IDS = set(FIELDS)
+
+
+def field_list_for_prompt():
+    """One line per field, e.g. 'hemoglobin: Hemoglobin (CBC)' - given to Gemini."""
+    return "\n".join(f"{fid}: {name} ({group})" for fid, (name, group, _) in FIELDS.items())

@@ -35,13 +35,44 @@ def get_ocr():
 
 
 # ---------- Shared: turn positioned text into table rows ----------
-def group_into_rows(texts, scores, boxes):
+MAX_SLOPE = 0.2      # ignore skew estimates above ~11 degrees (unreliable)
+
+
+def estimate_slope(polys):
+    """Estimate how much the text lines are tilted (dy per dx) from OCR polygons.
+
+    Each poly is 4 points: top-left, top-right, bottom-right, bottom-left.
+    Only wide boxes (text lines, not single characters) are used; the median
+    slope of their top and bottom edges is the page tilt.
+    """
+    slopes = []
+    for p in polys if polys is not None else []:
+        p = np.asarray(p, dtype=float)
+        if p.shape != (4, 2):
+            continue
+        width = p[1][0] - p[0][0]
+        height = p[3][1] - p[0][1]
+        if width <= 0 or width < 2 * abs(height):
+            continue
+        top = (p[1][1] - p[0][1]) / (p[1][0] - p[0][0])
+        bottom = (p[2][1] - p[3][1]) / max(p[2][0] - p[3][0], 1e-6)
+        slopes.append((top + bottom) / 2)
+    if len(slopes) < 3:
+        return 0.0
+    slope = float(median(slopes))
+    return slope if abs(slope) <= MAX_SLOPE else 0.0
+
+
+def group_into_rows(texts, scores, boxes, slope=0.0):
+    """Rebuild table rows. 'slope' corrects for a tilted photo: without it, the
+    right-hand columns (values, ranges) of a tilted page land on the wrong row."""
     items = []
     for text, score, box in zip(texts, scores, boxes):
         if score < MIN_SCORE or not str(text).strip():
             continue
         x1, y1, x2, y2 = [float(v) for v in box]
-        items.append({"text": text, "x": x1, "yc": (y1 + y2) / 2, "h": y2 - y1})
+        xc, yc = (x1 + x2) / 2, (y1 + y2) / 2
+        items.append({"text": text, "x": x1, "yc": yc - slope * xc, "h": y2 - y1})
     if not items:
         return []
 
@@ -81,8 +112,10 @@ def pdf_page_cells(page):
 def ocr_image(image, unwarp):
     res = list(get_ocr().predict(image, use_doc_unwarping=unwarp))[0]
     texts, scores, boxes = res["rec_texts"], res["rec_scores"], res["rec_boxes"]
+    slope = estimate_slope(res.get("rec_polys"))      # tilt of the photo (0 = straight)
+    print(f"   skew correction: {slope:+.4f} (dy per dx)")
     avg = float(sum(scores) / len(scores)) if len(scores) else 0.0
-    return group_into_rows(texts, scores, boxes), round(avg, 3)
+    return group_into_rows(texts, scores, boxes, slope), round(avg, 3)
 
 
 def render_pdf_page(page):

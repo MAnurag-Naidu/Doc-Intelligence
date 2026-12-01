@@ -1,4 +1,5 @@
 import re
+from src.fields import FIELDS
 from src.schema import Finding
 
 # a number like 11.8, 9,000, <5, .00
@@ -56,15 +57,27 @@ def compute_flag(value, ref, sex):
     return "normal"
 
 
+def is_text_field(field_id):
+    """True if this DI field is stored as text (e.g. hbsag, ana, hbv_dna)."""
+    return bool(field_id) and FIELDS[field_id][2] == "text"
+
+
 def postprocess(report):
     tests, findings = [], list(report.other_findings)
 
     for t in report.tests:
+        # 0. DI text fields (e.g. HBsAg, ANA "1:80", HBV DNA "1200 IU/mL") keep the full
+        #    original result as text - don't split them into number + unit.
+        if is_text_field(t.field_id):
+            result = " ".join(x for x in [t.value, t.unit] if x)
+            findings.append(Finding(name=t.test_name, field_id=t.field_id, result=result))
+            continue
+
         m = NUM_RE.match(t.value or "")
 
         # 1. Text results (e.g. "ADEQUATE") are findings, not numeric tests
         if not m:
-            findings.append(Finding(name=t.test_name, result=t.value))
+            findings.append(Finding(name=t.test_name, field_id=t.field_id, result=t.value))
             continue
 
         number, rest = m.group(1).strip(), m.group(2).strip()
