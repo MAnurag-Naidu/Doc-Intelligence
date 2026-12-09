@@ -23,6 +23,28 @@ from src.schema import LabReport
 load_dotenv()  # reads GEMINI_API_KEY / GEMINI_MODEL / GEMINI_FALLBACK_MODEL from .env
 
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.7-flash")
+
+# Two Gemini "tiers" (see the architecture diagram):
+#   paid -> mygastro-web (/analyze) + developer API (/v1/extract). Billed project: prompts not used for training.
+#   free -> public online extractor (/public/extract). Separate NO-billing project: Google may use the data,
+#           so only PII-stripped text is sent (see src/privacy.py).
+TIERS = {
+    "paid": {
+        "key_env": "GEMINI_API_KEY",
+        "models": [os.getenv("GEMINI_MODEL", "gemini-3.7-flash"), os.getenv("GEMINI_FALLBACK_MODEL")],
+    },
+    "free": {
+        "key_env": "GEMINI_FREE_API_KEY",
+        "models": [os.getenv("GEMINI_FREE_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.7-flash")),
+                   os.getenv("GEMINI_FREE_FALLBACK_MODEL")],
+    },
+}
+
+
+class TierNotConfigured(RuntimeError):
+    """The Gemini key for this tier is not set on the server."""
+
+
 TIMEOUT_MS = int(float(os.getenv("GEMINI_TIMEOUT", "20")) * 1000)   # per model, in seconds
 
 SYSTEM_PROMPT = """You extract data from OCR text of Indian hospital lab reports.
@@ -63,22 +85,27 @@ def thinking_for(model):
     return types.ThinkingConfig(thinking_level="low")       # 3.x: minimal thinking
 
 
-def extract(pages):
+def extract(pages, tier="paid"):
+    """Returns (LabReport, model_that_answered). tier = "paid" or "free"."""
+    cfg = TIERS[tier]
+    api_key = os.getenv(cfg["key_env"])
+    if not api_key:
+        raise TierNotConfigured(f"{cfg['key_env']} is not set")
+
     ocr_text = "\n\n".join(
         f"--- Page {p['page']} ---\n" + "\n".join(p["rows"]) for p in pages
     )
 
     client = genai.Client(
-        api_key=os.environ["GEMINI_API_KEY"],
+        api_key=api_key,
         http_options=types.HttpOptions(
             timeout=TIMEOUT_MS,                                # an overloaded model can hang; fail over instead
             retry_options=types.HttpRetryOptions(attempts=1),  # no retry: the fallback model is faster than a retry
         ),
     )
-    models = [MODEL, os.environ.get("GEMINI_FALLBACK_MODEL")]
 
     last_error = None
-    for model in [m for m in models if m]:
+    for model in [m for m in cfg["models"] if m]:
         try:
             response = client.models.generate_content(
                 model=model,
@@ -90,10 +117,10 @@ def extract(pages):
                     thinking_config=thinking_for(model),
                 ),
             )
-            print(f"LLM answered using: {model}")
-            return LabReport.model_validate_json(response.text)
+            print(f"LLM ({tier}) answered using: {model}")
+            return LabReport.model_validate_json(response.text), model
         except (errors.APIError, httpx.TimeoutException) as e:  # busy (5xx), not allowed (4xx) or timed out
-            print(f"{model} failed ({getattr(e, 'code', None) or type(e).__name__}), trying next model...")
+            print(f"{model} ({tier}) failed ({getattr(e, 'code', None) or type(e).__name__}), trying next model...")
             last_error = e
 
     raise last_error   # every model failed
