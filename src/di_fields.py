@@ -25,13 +25,16 @@ def norm_unit(unit):
                  ("lakhs", "lakh"), ("millions", "mill"), ("million", "mill")]:
         u = u.replace(a, b)
     u = re.sub(r"\s+", "", u)
+    # every way of writing "cubic millimetre" (= microlitre) -> "cumm"
+    u = re.sub(r"(?<![a-z])(c\.?mm|cu\.?mm|mm\^?3)", "cumm", u)
     u = u.replace("/1sthr", "/hr").replace("/hour", "/hr").replace("/h", "/hr").replace("/hrr", "/hr")
     return u
 
 
 # ---- unit families: standard unit + {normalised alias: multiplier to reach the standard unit}
 PER_UL = ("/uL", {"/ul": 1, "/cumm": 1, "cells/cumm": 1, "cells/ul": 1, "/cmm": 1,
-                  "10^3/ul": 1000, "x10^3/ul": 1000, "thou/ul": 1000, "k/ul": 1000, "10^9/l": 1000, "x10^9/l": 1000,
+                  "10^3/ul": 1000, "x10^3/ul": 1000, "10^3/cumm": 1000, "x10^3/cumm": 1000,
+                  "thou/ul": 1000, "thou/cumm": 1000, "thousand/cumm": 1000, "k/ul": 1000, "10^9/l": 1000, "x10^9/l": 1000,
                   "lakh/cumm": 100000, "lakh/ul": 100000, "lakh": 100000})
 MILL_UL = ("million/uL", {"mil/cumm": 1, "mil/ul": 1, "mill/cumm": 1, "mill/ul": 1, "10^6/ul": 1, "x10^6/ul": 1, "10^12/l": 1, "x10^12/l": 1})
 PCT = ("%", {"%": 1, "vol%": 1, "": 1})                   # % fields: a missing unit is accepted
@@ -55,7 +58,7 @@ UNIT_RULES = {
     "neutrophils_pct": PCT, "lymphocytes_pct": PCT, "eosinophils_pct": PCT, "monocytes_pct": PCT, "basophils_pct": PCT,
     "neutrophils_abs": PER_UL, "lymphocytes_abs": PER_UL, "eosinophils_abs": PER_UL, "monocytes_abs": PER_UL,
     "basophils_abs": PER_UL, "mcv": ("fL", {"fl": 1, "cu.micron": 1}), "mch": ("pg", {"pg": 1}),
-    "mchc": G_DL, "hematocrit": PCT, "rdw": PCT, "reticulocyte_count": PCT,
+    "mchc": G_DL, "hematocrit": PCT, "rdw": PCT, "reticulocyte_count": PCT, "mpv": ("fL", {"fl": 1}),
     # Coagulation
     "pt": SEC, "inr": NONE, "aptt": SEC, "fibrinogen": MG_DL_GL,
     # Inflammatory
@@ -83,13 +86,13 @@ UNIT_RULES = {
     # Electrolytes
     "sodium": MEQ_L, "potassium": MEQ_L, "chloride": MEQ_L, "bicarbonate": MEQ_L,
     # Glucose
-    "glucose": MG_DL, "hba1c": PCT,
+    "glucose": MG_DL, "glucose_pp": MG_DL, "hba1c": PCT,
     # Lipids
     "total_cholesterol": MG_DL, "hdl": MG_DL, "ldl": MG_DL, "triglycerides": MG_DL, "vldl": MG_DL,
     "non_hdl_cholesterol": MG_DL, "tc_hdl_ratio": NONE, "ldl_hdl_ratio": NONE,
     # Thyroid
     "tsh": ("uIU/mL", {"uiu/ml": 1, "miu/l": 1, "mu/l": 1}), "free_t4": NG_DL, "free_t3": PG_ML,
-    "total_t4": UG_DL, "total_t3": NG_DL,
+    "total_t4": UG_DL, "total_t3": ("ng/dL", {"ng/dl": 1, "ng/ml": 100}),
     # Pancreas
     "amylase": U_L, "lipase": U_L, "fecal_elastase": UG_G, "igg4": MG_DL_GL,
     # Celiac
@@ -133,6 +136,29 @@ def to_standard(field_id, value, unit):
     return round(num * factor, 4), None
 
 
+ABO_RE = re.compile(r"^(AB|A|B|O)\b", re.I)
+RH_RE = re.compile(r"(positive|negative|\bpos\b|\bneg\b|\+ve|-ve|^\+$|^-$)", re.I)
+PP_GLUCOSE_RE = re.compile(r"post\s*-?\s*prandial|\bppbs\b|\bppbg\b|\bpp\b|2\s*-?\s*h(ou)?rs?\b|after\s+meal", re.I)
+
+
+def combine_blood_group(items):
+    """ABO ("O") and Rh ("NEGATIVE") printed as two rows -> one value "O Negative".
+    Returns the combined text, or None if the rows are not one ABO + one Rh."""
+    abo = rh = None
+    for value, *_ in items:
+        v = str(value).strip().strip('"\'').strip()
+        a, r = ABO_RE.match(v), RH_RE.search(v)
+        if a and r:
+            return None                       # a row already has both -> not a split pair
+        if a and not abo:
+            abo = a.group(1).upper()
+        elif r and not rh:
+            rh = "Positive" if r.group(1).lower() in ("positive", "pos", "+ve", "+") else "Negative"
+        else:
+            return None
+    return f"{abo} {rh}" if abo and rh else None
+
+
 def build_di_fields(report):
     candidates, unmapped = {}, []
 
@@ -143,6 +169,8 @@ def build_di_fields(report):
         if not t.field_id:
             skip(t.test_name, t.value, t.unit, None, "not in DI field list")
             continue
+        if t.field_id == "glucose" and PP_GLUCOSE_RE.search(t.test_name or ""):
+            t.field_id = "glucose_pp"         # safety net if the model picked plain "glucose"
         num, reason = to_standard(t.field_id, t.value, t.unit)
         if reason:
             skip(t.test_name, t.value, t.unit, t.field_id, reason)
@@ -159,6 +187,10 @@ def build_di_fields(report):
 
     di_fields = {}
     for field_id, items in candidates.items():
+        if field_id == "blood_group" and len(items) > 1:
+            combined = combine_blood_group(items)
+            if combined:
+                items = [(combined, "ABO + Rh", combined, None)]
         values = {i[0] for i in items}
         if len(values) > 1:                   # e.g. fasting + PP glucose both mapped to "glucose"
             for _, name, value, unit in items:

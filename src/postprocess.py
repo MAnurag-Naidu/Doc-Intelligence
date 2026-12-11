@@ -39,15 +39,48 @@ def pick_range(ref, sex):
     return ref
 
 
+# one-sided limits: "<200", "< 5", "<=1.0", "≤ 30", "up to 40", ">40", "≥ 60"
+LIMIT_RE = re.compile(r"(<=|≤|=<|<|up\s*to|upto|>=|≥|=>|>)\s*(\d[\d,]*(?:\.\d+)?|\.\d+)", re.I)
+LABEL_RE = re.compile(r"desirable|optimal|normal|negative|reference", re.I)
+
+
+def pick_segment(part):
+    """'Desirable: <200; Borderline: 200-239; High: >=240' -> 'Desirable: <200'."""
+    segments = [s for s in re.split(r"[;\n]", part) if s.strip()]
+    if len(segments) > 1:
+        labelled = [s for s in segments if LABEL_RE.search(s)]
+        if len(labelled) == 1:
+            return labelled[0]
+        return None                           # several bands, can't tell which is normal
+    return part
+
+
 def compute_flag(value, ref, sex):
     part = pick_range(ref, sex)
     if not part:
         return None
-    m = RANGE_RE.search(part)
-    if not m:
+    part = pick_segment(part)
+    if not part:
         return None
     try:
-        v, low, high = to_float(value), to_float(m.group(1)), to_float(m.group(2))
+        v = to_float(value)
+    except ValueError:
+        return None
+    m = RANGE_RE.search(part)
+    if not m:
+        lim = LIMIT_RE.search(part)
+        if not lim:
+            return None
+        op, x = lim.group(1).lower().replace(" ", ""), to_float(lim.group(2))
+        if op == "<":
+            return "high" if v >= x else "normal"
+        if op in ("<=", "≤", "=<", "upto"):
+            return "high" if v > x else "normal"
+        if op == ">":
+            return "low" if v <= x else "normal"
+        return "low" if v < x else "normal"   # >=, ≥, =>
+    try:
+        low, high = to_float(m.group(1)), to_float(m.group(2))
     except ValueError:
         return None
     if v < low:

@@ -38,7 +38,7 @@ from src.response_v1 import ENGINE_VERSION, build_v1
 
 ALLOWED = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
 MAX_MB = 10
-MAX_PAGES = int(os.getenv("MAX_PAGES", "10"))
+MAX_PAGES = int(os.getenv("MAX_PAGES", "30"))
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 

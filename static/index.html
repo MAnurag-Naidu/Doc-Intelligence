@@ -19,7 +19,8 @@
   button { background: #0f766e; color: white; border: 0; padding: 10px 22px; border-radius: 8px;
            font-size: 15px; cursor: pointer; margin-top: 12px; }
   button:disabled { background: #94a3b8; cursor: not-allowed; }
-  .warn { font-size: 12px; color: #b45309; margin-top: 8px; }
+  button.secondary { background: white; color: #0f766e; border: 1px solid #0f766e; margin-left: 8px; }
+  button.secondary:disabled { background: #f8fafc; color: #94a3b8; border-color: #cbd5e1; }
   .route { font-size: 13px; margin-top: 8px; color: #374151; }
   .route b { color: #0f766e; }
   .layout { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; align-items: start; }
@@ -33,11 +34,11 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; }
   th { background: #f9fafb; }
+  td small { color: #6b7280; }
   tr.high td { background: #fef2f2; }  tr.low td { background: #fff7ed; }
   .flag { font-weight: 600; text-transform: uppercase; font-size: 12px; }
   .flag.high { color: #dc2626; } .flag.low { color: #ea580c; } .flag.normal { color: #16a34a; }
-  pre { background: #111827; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow: auto;
-        font-size: 12px; max-height: 300px; }
+  .privacy { font-size: 13px; color: #374151; }
   .error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
   .hidden { display: none; }
   h2 { font-size: 16px; margin: 0 0 12px; }
@@ -56,9 +57,9 @@
       <small>JPG, PNG, WEBP, PDF — max 10 MB</small></div>
     <input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.pdf" hidden>
     <button id="go" disabled>Analyze</button>
+    <button id="refresh" class="secondary" type="button">Refresh</button>
     <span id="status"></span>
     <div class="route" id="route"></div>
-    <div class="warn">⚠ Use dummy or blurred reports only — all extracted text (images and PDFs) is sent to Google Gemini.</div>
   </div>
 
   <div id="error" class="card error hidden"></div>
@@ -71,17 +72,20 @@
 
     <div id="results" class="hidden">
       <div class="card"><div class="badges" id="badges"></div></div>
-      <div class="card"><h2>Patient &amp; Report</h2><div class="info" id="info"></div></div>
+      <div class="card"><h2>Report</h2><div class="info" id="info"></div></div>
       <div class="card"><h2>Test Results</h2>
-        <table><thead><tr><th>Test</th><th>Value</th><th>Unit</th><th>Reference</th><th>Flag</th></tr></thead>
+        <table><thead><tr><th>Test</th><th>Value</th><th>Unit</th><th>As printed</th><th>Reference</th><th>Flag</th></tr></thead>
         <tbody id="tests"></tbody></table>
       </div>
       <div class="card hidden" id="findingsCard"><h2>Other Findings</h2>
         <table><thead><tr><th>Finding</th><th>Result</th></tr></thead>
         <tbody id="findings"></tbody></table>
       </div>
-      <div class="card hidden" id="notesCard"><h2>Notes</h2><div id="notes"></div></div>
-      <div class="card"><details><summary>Raw OCR text</summary><pre id="raw"></pre></details></div>
+      <div class="card hidden" id="unmappedCard"><h2>Not standardised</h2>
+        <table><thead><tr><th>Test on report</th><th>Value</th><th>Unit</th><th>Reason</th></tr></thead>
+        <tbody id="unmapped"></tbody></table>
+      </div>
+      <div class="card hidden" id="privacyCard"><div class="privacy" id="privacy"></div></div>
       <div class="card"><button id="download">⬇️ Download JSON</button></div>
     </div>
   </div>
@@ -89,9 +93,13 @@
 
 <script>
 const drop = document.getElementById("drop"), fileInput = document.getElementById("file");
-const go = document.getElementById("go"), statusEl = document.getElementById("status");
+const go = document.getElementById("go"), refreshBtn = document.getElementById("refresh");
+const statusEl = document.getElementById("status");
 const routeEl = document.getElementById("route");
+const DROP_HTML = drop.innerHTML;
 let selected = null, lastResult = null;
+
+localStorage.removeItem("ocrApiKey");
 
 const isPdf = f => /\.pdf$/i.test(f.name);
 
@@ -106,7 +114,7 @@ function pick(file) {
   if (!file) return;
   selected = file;
   drop.innerHTML = `✅ ${esc(file.name)}<br><small>Click to change</small>`;
-  routeEl.innerHTML = `Will be processed by <b>PaddleOCR + Gemini</b>`;
+  routeEl.innerHTML = `Will be processed by <b>PaddleOCR + Gemini</b> (free tier)`;
 
   const img = document.getElementById("preview"), note = document.getElementById("pdfnote");
   if (isPdf(file)) {
@@ -121,22 +129,45 @@ function pick(file) {
   go.disabled = false;
 }
 
+function resetUpload() {
+  if (selected && !isPdf(selected)) URL.revokeObjectURL(document.getElementById("preview").src);
+  selected = null;
+  lastResult = null;
+  fileInput.value = "";
+  drop.innerHTML = DROP_HTML;
+  routeEl.innerHTML = "";
+  statusEl.textContent = "";
+  const img = document.getElementById("preview");
+  img.removeAttribute("src");
+  img.classList.add("hidden");
+  document.getElementById("pdfnote").classList.add("hidden");
+  hide("previewCard");
+  hide("results");
+  hide("error");
+  go.disabled = true;
+}
+
+refreshBtn.onclick = resetUpload;
+
 // --- send to the server ---
 go.onclick = async () => {
   const form = new FormData();
   form.append("file", selected);
 
   go.disabled = true;
+  refreshBtn.disabled = true;
   hide("results"); hide("error");
   const start = Date.now();
   const timer = setInterval(() =>
     statusEl.textContent = `  ⏳ analyzing... ${Math.round((Date.now() - start) / 1000)}s`, 500);
 
   try {
-    const res = await fetch("/analyze", { method: "POST", body: form });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "Request failed");
-    if (data.error) throw new Error(data.error);
+    const res = await fetch("/public/extract", { method: "POST", body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) {
+      const e = data.error;
+      throw new Error((e && e.message) || `Request failed (HTTP ${res.status})`);
+    }
     lastResult = data;
     render(data);
     statusEl.textContent = "  ✅ Done";
@@ -145,45 +176,56 @@ go.onclick = async () => {
     statusEl.textContent = "";
   } finally {
     clearInterval(timer);
-    go.disabled = false;
+    refreshBtn.disabled = false;
+    go.disabled = !selected;
   }
 };
 
 // --- show results ---
 function render(d) {
-  const p = d.patient || {}, rep = d.report || {}, t = d.timing || {};
+  const doc = d.document || {}, rep = d.report || {}, t = d.timing || {};
 
   document.getElementById("badges").innerHTML = `
-    <span class="engine">Engine: ${esc(d.engine)}</span>
-    ${d.ocr_confidence != null ? `<span title="Average PaddleOCR confidence across the report's text (PDF text-layer pages count as 100%)">Accuracy: ${d.ocr_confidence}%</span>` : ""}
+    <span class="engine">Tier: ${esc(d.tier)}</span>
+    ${d.model ? `<span>Model: ${esc(d.model)}</span>` : ""}
+    ${doc.pages ? `<span>Pages: ${doc.pages}</span>` : ""}
+    ${doc.ocr_confidence != null ? `<span title="Average PaddleOCR confidence across the report's text (PDF text-layer pages count as 100%)">Accuracy: ${doc.ocr_confidence}%</span>` : ""}
     ${t.ocr_seconds != null ? `<span>OCR: ${t.ocr_seconds}s</span>` : ""}
     ${t.llm_seconds != null ? `<span>LLM: ${t.llm_seconds}s</span>` : ""}
-    ${d.processing_seconds != null ? `<span>Total: ${d.processing_seconds}s</span>` : ""}`;
+    ${t.total_seconds != null ? `<span>Total: ${t.total_seconds}s</span>` : ""}`;
 
-  const rows = [["Name", p.name], ["Sex", p.sex], ["Age", p.age], ["Patient ID", p.patient_id],
-                ["Lab", rep.lab_name], ["Date", rep.report_date], ["Ref. doctor", rep.ref_doctor],
-                ["Report type", rep.report_type], ["Sample", rep.sample_type],
-                ["Method", rep.method], ["Model", rep.model]];
+  const rows = [["Report type", rep.title], ["Lab", rep.lab_name], ["Report date", rep.report_date],
+                ["Collected", rep.sample_collection_date], ["Sample", rep.sample_type], ["Method", rep.method]];
   document.getElementById("info").innerHTML =
     rows.filter(([, v]) => v != null && v !== "")
         .map(([k, v]) => `<div><b>${k}:</b> ${esc(v)}</div>`).join("") || "<div>—</div>";
 
   document.getElementById("tests").innerHTML = (d.tests || []).map(x => `
     <tr class="${x.flag || ""}">
-      <td>${esc(x.name)}</td><td><b>${esc(x.value)}</b></td><td>${esc(x.unit ?? "")}</td>
+      <td>${esc(x.name)}<br><small>${esc(x.name_on_report)}</small></td>
+      <td><b>${esc(x.value)}</b></td><td>${esc(x.unit ?? "")}</td>
+      <td>${esc(x.value_on_report)} ${esc(x.unit_on_report ?? "")}</td>
       <td>${esc(x.reference_range ?? "")}</td>
       <td class="flag ${x.flag || ""}">${x.flag || "—"}</td>
-    </tr>`).join("");
+    </tr>`).join("") || `<tr><td colspan="6">No standardised tests found.</td></tr>`;
 
-  const findings = d.other_findings || [];
+  const findings = d.findings || [];
   document.getElementById("findings").innerHTML = findings.map(f =>
-    `<tr><td>${esc(f.name)}</td><td>${esc(f.result)}</td></tr>`).join("");
+    `<tr><td>${esc(f.name_on_report)}</td><td>${esc(f.result)}</td></tr>`).join("");
   document.getElementById("findingsCard").classList.toggle("hidden", !findings.length);
 
-  document.getElementById("notes").textContent = d.notes || "";
-  document.getElementById("notesCard").classList.toggle("hidden", !d.notes);
+  const unmapped = d.unmapped || [];
+  document.getElementById("unmapped").innerHTML = unmapped.map(u =>
+    `<tr><td>${esc(u.name_on_report)}</td><td>${esc(u.value_on_report)}</td>
+     <td>${esc(u.unit_on_report ?? "")}</td><td>${esc(u.reason)}</td></tr>`).join("");
+  document.getElementById("unmappedCard").classList.toggle("hidden", !unmapped.length);
 
-  document.getElementById("raw").textContent = d.raw_text || "";
+  const pv = d.privacy;
+  document.getElementById("privacy").textContent = pv
+    ? `🔒 ${pv.identifying_rows_removed} row(s) with patient details were removed before processing. ${pv.notice}`
+    : "";
+  document.getElementById("privacyCard").classList.toggle("hidden", !pv);
+
   show("results");
 }
 
@@ -192,7 +234,7 @@ document.getElementById("download").onclick = () => {
   const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = (lastResult.filename || "report").replace(/\.[^.]+$/, "") + ".json";
+  a.download = ((selected && selected.name) || "report").replace(/\.[^.]+$/, "") + ".json";
   a.click();
 };
 

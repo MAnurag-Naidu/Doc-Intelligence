@@ -28,6 +28,7 @@ FIELDS = {
     "basophils_pct": ("Basophils %", "cbc", "num"),
     "basophils_abs": ("Absolute Basophil Count", "cbc", "num"),
     "reticulocyte_count": ("Reticulocyte Count", "cbc", "num"),
+    "mpv": ("Mean Platelet Volume (MPV)", "cbc", "num"),
     # --- Coagulation ---
     "pt": ("Prothrombin Time", "coagulation", "num"),
     "inr": ("INR", "coagulation", "num"),
@@ -108,7 +109,8 @@ FIELDS = {
     "chloride": ("Chloride", "electrolytes", "num"),
     "bicarbonate": ("Bicarbonate", "electrolytes", "num"),
     # --- Blood Glucose ---
-    "glucose": ("Glucose", "blood_glucose", "num"),
+    "glucose": ("Glucose (fasting / random)", "blood_glucose", "num"),
+    "glucose_pp": ("Glucose Post-Prandial (PPBS)", "blood_glucose", "num"),
     "hba1c": ("HbA1c", "blood_glucose", "num"),
     "ogtt": ("Oral Glucose Tolerance Test (OGTT)", "blood_glucose", "text"),
     # --- Lipid Profile ---

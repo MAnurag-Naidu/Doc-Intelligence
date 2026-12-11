@@ -30,6 +30,7 @@ LOINC = {
     "basophils_pct": ("706-2", []),
     "basophils_abs": ("704-7", []),
     "reticulocyte_count": ("17849-1", []),
+    "mpv": ("32623-1", []),
     # --- coagulation ---
     "pt": ("5902-2", []),
     "inr": ("6301-6", []),
@@ -111,6 +112,7 @@ LOINC = {
     "bicarbonate": ("1963-8", []),
     # --- blood_glucose ---
     "glucose": ("2345-7", ["1558-6"]),
+    "glucose_pp": ("1521-4", []),
     "hba1c": ("4548-4", []),
     "ogtt": ("72171-2", []),
     # --- lipid_profile ---
@@ -229,16 +231,21 @@ def loinc_for(field_id):
     """Return (main_code, alternatives) for a field, or (None, []) if unknown."""
     return LOINC.get(field_id, (None, []))
 
+
 def add_loinc(out):
-    """Put loinc + loinc_alt right after 'code' in every test/finding of a v1 response."""
-    for key in ("tests", "findings"):
+    """Put loinc + loinc_alt right after the field id in every test, finding and
+    unmapped row of a v1 response (unmapped rows: only those whose test is known)."""
+    for key in ("tests", "findings", "unmapped"):
         items = out.get(key) or []
         for i, item in enumerate(items):
-            main, alts = loinc_for(item.get("code"))
+            id_key = "code" if "code" in item else ("field_id" if "field_id" in item else None)
+            if id_key is None:
+                continue
+            main, alts = loinc_for(item.get(id_key))
             new = {}
             for k, v in item.items():
                 new[k] = v
-                if k == "code":
+                if k == id_key:
                     new["loinc"] = main
                     new["loinc_alt"] = alts
             items[i] = new
