@@ -21,6 +21,7 @@ import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
+from src.loinc import add_loinc, loinc_for
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -222,7 +223,10 @@ def fields(type: str = "lab_report"):
     if type != "lab_report":
         raise ApiError(400, "invalid_type", "Only type=lab_report is supported in v1")
     return {"type": type, "count": len(FIELDS), "fields": [
-        {"code": code, "name": name, "group": group, "kind": kind,
+        {"code": code,
+         "loinc": loinc_for(code)[0],
+         "loinc_alt": loinc_for(code)[1],
+         "name": name, "group": group, "kind": kind,
          "unit": (UNIT_RULES.get(code) or (None,))[0] if kind == "num" else None}
         for code, (name, group, kind) in FIELDS.items()
     ]}
@@ -284,6 +288,7 @@ def v1_extract(file: UploadFile = File(...), type: str = Form("lab_report"), inc
     di_fields, unmapped = build_di_fields(report)
     out = build_v1(report, pages, unmapped, "paid", model_used, timing, include_patient=include_patient)
     out["checks"] = run_checks(di_fields, report)
+    add_loinc(out)
     return out
 
 
@@ -294,6 +299,7 @@ def public_extract(file: UploadFile = File(...)):
     di_fields, unmapped = build_di_fields(report)
     out = build_v1(report, pages, unmapped, "free", model_used, timing, include_patient=False)
     out["checks"] = run_checks(di_fields, report)
+    add_loinc(out)
     out["privacy"] = {"identifying_rows_removed": removed,
                       "notice": "Free tier: text may be processed by Google to improve its services. "
                                 "Do not upload documents with personal details."}
