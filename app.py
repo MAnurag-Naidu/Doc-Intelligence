@@ -26,6 +26,7 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
+from src.checks import run_checks
 from src.di_fields import UNIT_RULES, build_di_fields
 from src.fields import FIELDS
 from src.llm import TierNotConfigured, extract
@@ -269,7 +270,9 @@ def analyze_report(file: UploadFile = File(...)):
     """mygastro-web (internal) - paid Gemini - mygastro format."""
     report, pages, timing, model_used, _ = run_pipeline(file, tier="paid", strip_pii=False)
     di_fields, unmapped = build_di_fields(report)
-    return _normalize(report, pages, file.filename, timing, timing["total_seconds"], di_fields, unmapped, model_used)
+    out = _normalize(report, pages, file.filename, timing, timing["total_seconds"], di_fields, unmapped, model_used)
+    out["checks"] = run_checks(di_fields, report)      # consistency warnings for the review screen
+    return out
 
 
 @app.post("/v1/extract", dependencies=[Depends(require_bearer)])
@@ -278,16 +281,19 @@ def v1_extract(file: UploadFile = File(...), type: str = Form("lab_report"), inc
     if type != "lab_report":
         raise ApiError(400, "invalid_type", "Only type=lab_report is supported in v1")
     report, pages, timing, model_used, _ = run_pipeline(file, tier="paid", strip_pii=False)
-    _, unmapped = build_di_fields(report)
-    return build_v1(report, pages, unmapped, "paid", model_used, timing, include_patient=include_patient)
+    di_fields, unmapped = build_di_fields(report)
+    out = build_v1(report, pages, unmapped, "paid", model_used, timing, include_patient=include_patient)
+    out["checks"] = run_checks(di_fields, report)
+    return out
 
 
 @app.post("/public/extract", dependencies=[Depends(public_rate_limit)])
 def public_extract(file: UploadFile = File(...)):
     """Online extractor - FREE Gemini - patient rows removed before Gemini - no patient data returned."""
     report, pages, timing, model_used, removed = run_pipeline(file, tier="free", strip_pii=True)
-    _, unmapped = build_di_fields(report)
+    di_fields, unmapped = build_di_fields(report)
     out = build_v1(report, pages, unmapped, "free", model_used, timing, include_patient=False)
+    out["checks"] = run_checks(di_fields, report)
     out["privacy"] = {"identifying_rows_removed": removed,
                       "notice": "Free tier: text may be processed by Google to improve its services. "
                                 "Do not upload documents with personal details."}
