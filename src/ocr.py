@@ -11,6 +11,8 @@ from src.preprocess import preprocess, prepare
 
 MIN_SCORE = 0.5
 UNWARP = os.getenv("OCR_UNWARP", "0") == "1"   # straightening for tilted phone photos; slow on CPU
+ORIENT = os.getenv("OCR_ORIENT", "1") == "1"   # detect upside-down / sideways pages (small model)
+LOW_QUALITY = 0.80                              # below this, also try the page upside-down
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 MIN_WORDS_FOR_TEXT_PDF = 20                    # fewer words than this = scanned page
 PDF_RENDER_DPI = 150                           # for scanned PDF pages
@@ -23,7 +25,7 @@ def get_ocr():
     if _ocr is None:
         _ocr = PaddleOCR(
             lang="en",
-            use_doc_orientation_classify=False,
+            use_doc_orientation_classify=ORIENT,   # 0/90/180/270 page classifier
             use_doc_unwarping=UNWARP,
             use_textline_orientation=False,
             # Smaller, faster models made for CPUs / laptops
@@ -109,16 +111,37 @@ def pdf_page_cells(page):
 
 
 # ---------- Path 2: images & scanned PDF pages – PaddleOCR ----------
+def _quality(res):
+    """How well a page was read: good words x their average confidence."""
+    good = [s for s in res["rec_scores"] if s >= MIN_SCORE]
+    avg = sum(good) / len(good) if good else 0.0
+    return len(good) * avg, avg
+
+
 def ocr_image(image, unwarp):
-    res = list(get_ocr().predict(image, use_doc_unwarping=unwarp))[0]
+    ocr = get_ocr()
+    res = list(ocr.predict(image, use_doc_unwarping=unwarp))[0]
+    quality, avg = _quality(res)
+
+    # Safety net: a page that reads badly may be upside down - try it turned 180
+    # degrees and keep whichever reading is better.
+    if avg < LOW_QUALITY:
+        flipped = list(ocr.predict(cv2.rotate(image, cv2.ROTATE_180), use_doc_unwarping=unwarp))[0]
+        q2, avg2 = _quality(flipped)
+        print(f"   low quality ({avg:.2f}) - tried upside down: {avg2:.2f}")
+        if q2 > quality:
+            res, avg = flipped, avg2
+
     texts, scores, boxes = res["rec_texts"], res["rec_scores"], res["rec_boxes"]
-    slope = estimate_slope(res.get("rec_polys"))      # tilt of the photo (0 = straight)
+    slope = estimate_slope(res.get("rec_polys"))      # leftover tilt (0 = straight)
     print(f"   skew correction: {slope:+.4f} (dy per dx)")
-    avg = float(sum(scores) / len(scores)) if len(scores) else 0.0
-    return group_into_rows(texts, scores, boxes, slope), round(avg, 3)
+    all_avg = float(sum(scores) / len(scores)) if len(scores) else 0.0
+    return group_into_rows(texts, scores, boxes, slope), round(all_avg, 3)
 
 
 def render_pdf_page(page):
+    # get_pixmap applies the PDF's own /Rotate setting, so the page comes out the
+    # way a PDF viewer shows it; sideways *scans* are then fixed in prepare().
     pix = page.get_pixmap(dpi=PDF_RENDER_DPI)
     img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.h, pix.w, pix.n)
     img = cv2.cvtColor(img, cv2.COLOR_RGBA2BGR if pix.n == 4 else cv2.COLOR_RGB2BGR)
