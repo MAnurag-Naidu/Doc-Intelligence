@@ -5,7 +5,7 @@ One shared OCR engine, two Gemini tiers (see architecture diagram):
 
   POST /analyze          mygastro-web (internal)   X-API-Key: <OCR_API_KEY>   paid Gemini   mygastro format (di_fields)
   POST /v1/extract       developer API             Authorization: Bearer <key> paid Gemini   generic v1 format
-  POST /public/extract   online extractor          no key, rate-limited       FREE Gemini   generic v1 format,
+  POST /public/extract   online extractor          no key                     FREE Gemini   generic v1 format,
                                                                                patient rows removed before Gemini
   GET  /v1/fields        field catalog (codes, names, groups, standard units)
   GET  /v1/health        health check
@@ -15,15 +15,13 @@ key as /analyze (OCR_API_KEY), sent as a Bearer token.
 """
 import os
 import secrets
-import threading
 import time
 import uuid
-from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from src.loinc import add_loinc, loinc_for
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -41,11 +39,6 @@ MAX_MB = 10
 MAX_PAGES = int(os.getenv("MAX_PAGES", "30"))
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
-
-# Free online extractor limits (per container - good enough until we add a shared store)
-PUBLIC_PER_MINUTE = int(os.getenv("PUBLIC_PER_MINUTE", "3"))
-PUBLIC_PER_DAY = int(os.getenv("PUBLIC_PER_DAY", "20"))
-PUBLIC_GLOBAL_PER_DAY = int(os.getenv("PUBLIC_GLOBAL_PER_DAY", "300"))
 
 
 # ---------------------------------------------------------------- errors
@@ -84,43 +77,6 @@ def require_bearer(authorization: str | None = Header(default=None)):
     token = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else None
     if not _key_ok(token):
         raise ApiError(401, "invalid_api_key", "Send your key as: Authorization: Bearer <key>")
-
-
-# ---------------------------------------------------------------- free-tier rate limit
-class _RateLimiter:
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.minute = defaultdict(deque)
-        self.day = defaultdict(deque)
-        self.global_day = deque()
-
-    @staticmethod
-    def _trim(q, window, now):
-        while q and now - q[0] > window:
-            q.popleft()
-
-    def check(self, ip):
-        now = time.time()
-        with self.lock:
-            m, d = self.minute[ip], self.day[ip]
-            for q, w in ((m, 60), (d, 86400), (self.global_day, 86400)):
-                self._trim(q, w, now)
-            if len(self.global_day) >= PUBLIC_GLOBAL_PER_DAY:
-                raise ApiError(429, "service_busy", "The free extractor is busy today. Please try again tomorrow.")
-            if len(m) >= PUBLIC_PER_MINUTE:
-                raise ApiError(429, "rate_limited", f"Max {PUBLIC_PER_MINUTE} documents per minute. Please wait a moment.")
-            if len(d) >= PUBLIC_PER_DAY:
-                raise ApiError(429, "daily_limit_reached", f"Max {PUBLIC_PER_DAY} documents per day on the free extractor.")
-            m.append(now); d.append(now); self.global_day.append(now)
-
-
-_limiter = _RateLimiter()
-
-
-def public_rate_limit(request: Request):
-    forwarded = request.headers.get("x-forwarded-for", "")
-    ip = forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
-    _limiter.check(ip)
 
 
 # ---------------------------------------------------------------- app
@@ -292,7 +248,7 @@ def v1_extract(file: UploadFile = File(...), type: str = Form("lab_report"), inc
     return out
 
 
-@app.post("/public/extract", dependencies=[Depends(public_rate_limit)])
+@app.post("/public/extract")
 def public_extract(file: UploadFile = File(...)):
     """Online extractor - FREE Gemini - patient rows removed before Gemini - no patient data returned."""
     report, pages, timing, model_used, removed = run_pipeline(file, tier="free", strip_pii=True)

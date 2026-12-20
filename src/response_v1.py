@@ -7,6 +7,7 @@ and what the report actually printed (value_on_report / unit_on_report).
 """
 import uuid
 from datetime import datetime, timezone
+from src.loinc import loinc_for
 
 from src.di_fields import UNIT_RULES, to_standard
 from src.fields import FIELDS

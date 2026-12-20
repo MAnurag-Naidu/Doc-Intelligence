@@ -36,7 +36,7 @@ TIERS = {
     "free": {
         "key_env": "GEMINI_FREE_API_KEY",
         "models": [os.getenv("GEMINI_FREE_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.7-flash")),
-                   os.getenv("GEMINI_FREE_FALLBACK_MODEL")],
+                   os.getenv("GEMINI_FREE_FALLBACK_MODEL", os.getenv("GEMINI_FALLBACK_MODEL"))],
     },
 }
 
@@ -45,7 +45,7 @@ class TierNotConfigured(RuntimeError):
     """The Gemini key for this tier is not set on the server."""
 
 
-TIMEOUT_MS = int(float(os.getenv("GEMINI_TIMEOUT", "20")) * 1000)   # per model, in seconds
+TIMEOUT_MS = int(float(os.getenv("GEMINI_TIMEOUT", "40")) * 1000)   # per model, in seconds
 
 SYSTEM_PROMPT = """You extract data from OCR text of Indian hospital lab reports.
 
@@ -105,7 +105,8 @@ def extract(pages, tier="paid"):
     )
 
     last_error = None
-    for model in [m for m in cfg["models"] if m]:
+    models = [m for m in cfg["models"] if m]
+    for i, model in enumerate(models):
         try:
             response = client.models.generate_content(
                 model=model,
@@ -120,7 +121,8 @@ def extract(pages, tier="paid"):
             print(f"LLM ({tier}) answered using: {model}")
             return LabReport.model_validate_json(response.text), model
         except (errors.APIError, httpx.TimeoutException) as e:  # busy (5xx), not allowed (4xx) or timed out
-            print(f"{model} ({tier}) failed ({getattr(e, 'code', None) or type(e).__name__}), trying next model...")
+            nxt = f", trying {models[i + 1]}..." if i + 1 < len(models) else ""
+            print(f"{model} ({tier}) failed ({getattr(e, 'code', None) or type(e).__name__}){nxt}")
             last_error = e
 
     raise last_error   # every model failed
