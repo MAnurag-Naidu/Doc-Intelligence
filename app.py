@@ -10,6 +10,9 @@ One shared OCR engine, two Gemini tiers (see architecture diagram):
   GET  /v1/fields        field catalog (codes, names, groups, standard units)
   GET  /v1/health        health check
 
+Output format (form field "format" on /v1/extract and /public/extract):
+  json (default) = our JSON | fhir = FHIR R4 Bundle only | both = our JSON + "fhir" key
+
 TEMPORARY (until the keys + usage DB is built): /v1/extract accepts the same
 key as /analyze (OCR_API_KEY), sent as a Bearer token.
 """
@@ -33,6 +36,7 @@ from src.ocr import get_ocr, run_ocr
 from src.postprocess import postprocess
 from src.privacy import strip_identifying_rows
 from src.response_v1 import ENGINE_VERSION, build_v1
+from src.fhir import FORMATS, format_response
 
 ALLOWED = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
 MAX_MB = 10
@@ -163,6 +167,11 @@ def run_pipeline(file: UploadFile, tier: str, strip_pii: bool):
     return report, pages, timing, model_used, removed
 
 
+def _check_format(fmt: str):
+    if fmt not in FORMATS:
+        raise ApiError(400, "invalid_format", "format must be one of: " + ", ".join(FORMATS))
+
+
 # ---------------------------------------------------------------- routes
 @app.get("/")
 def home():
@@ -236,21 +245,24 @@ def analyze_report(file: UploadFile = File(...)):
 
 
 @app.post("/v1/extract", dependencies=[Depends(require_bearer)])
-def v1_extract(file: UploadFile = File(...), type: str = Form("lab_report"), include_patient: bool = Form(False)):
-    """Developer API - paid Gemini - generic v1 format."""
+def v1_extract(file: UploadFile = File(...), type: str = Form("lab_report"),
+               include_patient: bool = Form(False), format: str = Form("json")):
+    """Developer API - paid Gemini - generic v1 format (JSON and/or FHIR)."""
     if type != "lab_report":
         raise ApiError(400, "invalid_type", "Only type=lab_report is supported in v1")
+    _check_format(format)
     report, pages, timing, model_used, _ = run_pipeline(file, tier="paid", strip_pii=False)
     di_fields, unmapped = build_di_fields(report)
     out = build_v1(report, pages, unmapped, "paid", model_used, timing, include_patient=include_patient)
     out["checks"] = run_checks(di_fields, report)
     add_loinc(out)
-    return out
+    return format_response(out, format)
 
 
 @app.post("/public/extract")
-def public_extract(file: UploadFile = File(...)):
+def public_extract(file: UploadFile = File(...), format: str = Form("json")):
     """Online extractor - FREE Gemini - patient rows removed before Gemini - no patient data returned."""
+    _check_format(format)
     report, pages, timing, model_used, removed = run_pipeline(file, tier="free", strip_pii=True)
     di_fields, unmapped = build_di_fields(report)
     out = build_v1(report, pages, unmapped, "free", model_used, timing, include_patient=False)
@@ -259,4 +271,4 @@ def public_extract(file: UploadFile = File(...)):
     out["privacy"] = {"identifying_rows_removed": removed,
                       "notice": "Free tier: text may be processed by Google to improve its services. "
                                 "Do not upload documents with personal details."}
-    return out
+    return format_response(out, format)
